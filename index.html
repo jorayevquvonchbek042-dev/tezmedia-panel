@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TEZMEDIA // AI HUD</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #04070d;
+      --panel: rgba(10, 18, 32, 0.82);
+      --border: rgba(0, 245, 212, 0.25);
+      --cyan: #00f5d4;
+      --purple: #9d4edd;
+      --green: #00ff88;
+      --amber: #ffbe0b;
+      --text: #e2f1f8;
+      --muted: #6c8599;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 15%, #0c1b33 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: 'Courier New', Courier, monospace;
+      min-height: 100vh;
+      padding: 10px;
+      overflow-x: hidden;
+    }
+    .grid-bg {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image: linear-gradient(rgba(0,245,212,0.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(0,245,212,0.04) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 11px;
+    }
+    .brand { font-weight: bold; color: var(--cyan); letter-spacing: 1px; display: flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .hud-card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; position: relative;
+      box-shadow: 0 0 20px rgba(0, 245, 212, 0.06);
+    }
+    .hud-title {
+      font-size: 10px; color: var(--muted); text-transform: uppercase;
+      letter-spacing: 1.2px; margin-bottom: 8px; display: flex; justify-content: space-between;
+    }
+    .core-box { display: flex; flex-direction: column; align-items: center; }
+    canvas#sphere { width: 100%; height: 210px; display: block; }
+    .metrics {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; margin-top: 6px;
+    }
+    .metric {
+      background: rgba(0, 245, 212, 0.05); border: 1px solid rgba(0, 245, 212, 0.15);
+      border-radius: 6px; padding: 6px; text-align: center;
+    }
+    .metric span { display: block; font-size: 9px; color: var(--muted); }
+    .metric strong { font-size: 13px; color: var(--cyan); }
+
+    .nodes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .node {
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(157, 78, 221, 0.35);
+      border-radius: 6px; padding: 7px; font-size: 10px;
+    }
+    .node-head { display: flex; justify-content: space-between; color: var(--purple); font-weight: bold; margin-bottom: 4px; }
+    .bar { height: 4px; background: #122036; border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--purple)); }
+
+    .input-group { display: flex; gap: 6px; margin-bottom: 8px; }
+    input[type="text"] {
+      flex: 1; background: #03060c; border: 1px solid var(--cyan); color: #fff;
+      padding: 10px; border-radius: 6px; font-family: inherit; font-size: 12px; outline: none;
+    }
+    .paste-btn {
+      background: rgba(0, 245, 212, 0.12); border: 1px solid var(--cyan); color: var(--cyan);
+      padding: 0 10px; border-radius: 6px; font-family: inherit; font-size: 11px; cursor: pointer;
+    }
+    .formats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .fmt {
+      background: #070d19; border: 1px solid #1e324a; color: var(--muted);
+      padding: 8px 4px; border-radius: 6px; text-align: center; font-size: 11px; cursor: pointer;
+    }
+    .fmt.active {
+      border-color: var(--green); color: var(--green);
+      background: rgba(0, 255, 136, 0.08); box-shadow: 0 0 10px rgba(0, 255, 136, 0.15);
+    }
+    .launch-btn {
+      width: 100%; padding: 12px; border: none; border-radius: 8px;
+      background: linear-gradient(90deg, #00f5d4, #00bbf9); color: #02060d;
+      font-family: inherit; font-weight: bold; font-size: 13px; letter-spacing: 1px;
+      cursor: pointer; box-shadow: 0 0 16px rgba(0, 245, 212, 0.4);
+    }
+    .launch-btn:active { transform: scale(0.98); }
+
+    .terminal {
+      background: #020408; border: 1px solid #16263b; border-radius: 8px;
+      padding: 8px; font-size: 10px; color: var(--green); height: 74px; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: flex-end; gap: 3px;
+    }
+    .log-dim { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span> TEZMEDIA // CORE v2.6</div>
+      <div id="clock" style="color: var(--amber);">00:00:00 UTC</div>
+    </div>
+
+    <div class="hud-card core-box">
+      <div class="hud-title" style="width:100%;">
+        <span>NEURAL MEDIA ENGINE</span>
+        <span style="color:var(--green);">ONLINE</span>
+      </div>
+      <canvas id="sphere"></canvas>
+      <div class="metrics">
+        <div class="metric"><span>TEZLIK</span><strong>148 MB/s</strong></div>
+        <div class="metric"><span>YUKLAMALAR</span><strong id="dlCount">12,840</strong></div>
+        <div class="metric"><span>PING</span><strong id="pingVal">14 ms</strong></div>
+      </div>
+    </div>
+
+    <div class="nodes">
+      <div class="node">
+        <div class="node-head"><span>YOUTUBE</span><span>99%</span></div>
+        <div class="bar"><i style="width:94%"></i></div>
+      </div>
+      <div class="node">
+        <div class="node-head"><span>INSTA</span><span>98%</span></div>
+        <div class="bar"><i style="width:88%"></i></div>
+      </div>
+      <div class="node">
+        <div class="node-head"><span>TIKTOK</span><span>100%</span></div>
+        <div class="bar"><i style="width:97%"></i></div>
+      </div>
+    </div>
+
+    <div class="hud-card">
+      <div class="hud-title"><span>MEDIA YUKLASH TERMINALI</span><span>SSL SECURE</span></div>
+      <div class="input-group">
+        <input type="text" id="mediaUrl" placeholder="YouTube, Instagram yoki TikTok havolasi..." />
+        <button class="paste-btn" onclick="pasteLink()">QO'YISH</button>
+      </div>
+      <div class="formats">
+        <div class="fmt active" data-fmt="MP4_1080" onclick="selectFmt(this)">🎬 MP4 HD</div>
+        <div class="fmt" data-fmt="MP4_720" onclick="selectFmt(this)">📱 MP4 720p</div>
+        <div class="fmt" data-fmt="MP3_320" onclick="selectFmt(this)">🎵 MP3 Audio</div>
+      </div>
+      <button class="launch-btn" onclick="startDownload()">⚡ YUKLASHNI BOSHLASH</button>
+    </div>
+
+    <div class="terminal" id="term">
+      <div class="log-dim">[SYS] TezMedia neyron yadrosi ishga tushdi...</div>
+      <div>[OK] YouTube / Instagram / TikTok shlyuzlari faol.</div>
+      <div>[READY] Havola kiritilishi kutilmoqda...</div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    let selectedFormat = "MP4_1080";
+
+    function addLog(msg) {
+      const term = document.getElementById("term");
+      const line = document.createElement("div");
+      line.textContent = msg;
+      term.appendChild(line);
+      if (term.children.length > 4) term.removeChild(term.firstChild);
+    }
+
+    function selectFmt(el) {
+      document.querySelectorAll(".fmt").forEach(f => f.classList.remove("active"));
+      el.classList.add("active");
+      selectedFormat = el.getAttribute("data-fmt");
+      addLog("[CFG] Format tanlandi: " + selectedFormat);
+    }
+
+    async function pasteLink() {
+      try {
+        const text = await navigator.clipboard.readText();
+        document.getElementById("mediaUrl").value = text;
+        addLog("[CLIP] Buferdan havola olindi.");
+      } catch (e) {
+        addLog("[WARN] Havolani qo'lda kiriting (Paste).");
+      }
+    }
+
+    function startDownload() {
+      const url = document.getElementById("mediaUrl").value.trim();
+      if (!url) {
+        addLog("[ERR] Xatolik: Havola kiritilmadi!");
+        return;
+      }
+      addLog("[EXEC] Botga uzatilmoqda: " + selectedFormat);
+      const payload = JSON.stringify({ url: url, format: selectedFormat });
+      if (tg && tg.sendData) {
+        tg.sendData(payload);
+      } else {
+        addLog("[INFO] Telegram ichida ochilganda botga yuboriladi.");
+      }
+    }
+
+    setInterval(() => {
+      const now = new Date().toISOString().substr(11, 8);
+      document.getElementById("clock").textContent = now + " UTC";
+      document.getElementById("pingVal").textContent = (11 + Math.floor(Math.random() * 8)) + " ms";
+    }, 1000);
+
+    // 3D Zarrachalar shari animatsiyasi
+    const canvas = document.getElementById("sphere");
+    const ctx = canvas.getContext("2d");
+    let w, h, particles = [];
+
+    function resize() {
+      w = canvas.width = canvas.offsetWidth * 2;
+      h = canvas.height = canvas.offsetHeight * 2;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    for (let i = 0; i < 260; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      particles.push({
+        theta, phi,
+        r: 135 + Math.random() * 25,
+        color: i % 3 === 0 ? "#00f5d4" : (i % 3 === 1 ? "#9d4edd" : "#00ff88")
+      });
+    }
+
+    let angle = 0;
+    function render() {
+      ctx.clearRect(0, 0, w, h);
+      angle += 0.008;
+      const cx = w / 2, cy = h / 2;
+
+      particles.forEach(p => {
+        const x0 = p.r * Math.sin(p.phi) * Math.cos(p.theta + angle);
+        const y0 = p.r * Math.cos(p.phi);
+        const z0 = p.r * Math.sin(p.phi) * Math.sin(p.theta + angle);
+
+        const scale = 320 / (320 + z0);
+        const x2d = cx + x0 * scale;
+        const y2d = cy + y0 * scale;
+
+        ctx.beginPath();
+        ctx.arc(x2d, y2d, Math.max(1.2, 2.6 * scale), 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0.2, (z0 + 160) / 320);
+        ctx.fill();
+
+        if (scale > 1.15) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(x2d, y2d);
+          ctx.strokeStyle = p.color;
+          ctx.globalAlpha = 0.08;
+          ctx.stroke();
+        }
+      });
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(render);
+    }
+    render();
+  </script>
+</body>
+</html>
